@@ -1,36 +1,119 @@
 local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
--- 固定設定
-local FIXED_ASSET      = "rbxassetid://138925204990569"
-local FIXED_TEXT_COLOR = Color3.fromRGB(255, 255, 255)
-local FIXED_FRAME_BG   = Color3.fromRGB(0, 0, 0)
-
-local RING_THICKNESS   = 2
-local ROTATE_STEP      = 3
-local ROTATE_WAIT      = 0.02
-
--- フォントリスト
-local FONT_LIST = {
-    {name = "Arcade",          font = Enum.Font.Arcade},
-    {name = "PermanentMarker", font = Enum.Font.PermanentMarker},
-    {name = "GothamBlack",     font = Enum.Font.GothamBlack},
-    {name = "GothamBold",      font = Enum.Font.GothamBold},
-    {name = "SciFi",           font = Enum.Font.SciFi},
-    {name = "Bangers",         font = Enum.Font.Bangers},
-    {name = "LuckiestGuy",     font = Enum.Font.LuckiestGuy},
-    {name = "Creepster",       font = Enum.Font.Creepster},
-    {name = "Fantasy",         font = Enum.Font.Fantasy},
-    {name = "Code",            font = Enum.Font.Code},
-    {name = "Cartoon",         font = Enum.Font.Cartoon},
-    {name = "Antique",         font = Enum.Font.Antique},
+local config = {
+    assetId             = "132427759039744",
+    textColor           = Color3.fromRGB(255, 255, 255),
+    frameBgColor        = Color3.fromRGB(0, 0, 0),
+    frameBgTransparency = 0,
+    strokeColor         = Color3.fromRGB(255, 255, 255),
+    strokeThickness     = 2,
+    useSizeOverride     = false,
+    frameWidth          = 180,
+    frameHeight         = 44,
+    keepGameFont        = true,
+    fontName            = "GothamBold",
+    autoApply           = true,
+    hideUIGradient      = true,
+    topOverlayBorder    = true,
+    borderMode          = "RAINBOW", -- "SOLID", "RAINBOW"
+    rainbowSpeed        = 48,
+    overrideCoins       = false,
+    customCoinsText     = "999,999",
+    rotateEnabled       = true,
+    rotateSpeed         = 140,
 }
-local fontIndex = 1 -- Arcade
-local FIXED_FONT = FONT_LIST[fontIndex].font
 
-local animStarted = false
+local FONT_MAP = {
+    Arcade          = Enum.Font.Arcade,
+    PermanentMarker = Enum.Font.PermanentMarker,
+    GothamBlack     = Enum.Font.GothamBlack,
+    GothamBold      = Enum.Font.GothamBold,
+    SciFi           = Enum.Font.SciFi,
+    Bangers         = Enum.Font.Bangers,
+    LuckiestGuy     = Enum.Font.LuckiestGuy,
+    Creepster       = Enum.Font.Creepster,
+    Fantasy         = Enum.Font.Fantasy,
+    Code            = Enum.Font.Code,
+    Cartoon         = Enum.Font.Cartoon,
+    Antique         = Enum.Font.Antique,
+    SourceSansBold  = Enum.Font.SourceSansBold,
+    FredokaOne      = Enum.Font.FredokaOne,
+    DenkOne         = Enum.Font.DenkOne,
+    Merriweather    = Enum.Font.Merriweather,
+    RobotoMono      = Enum.Font.RobotoMono,
+    BuilderSans     = Enum.Font.BuilderSans,
+    Fondamento      = Enum.Font.Fondamento,
+}
+
+local FONT_ORDER = {
+    "GothamBold",
+    "GothamBlack",
+    "Arcade",
+    "SciFi",
+    "Code",
+    "Cartoon",
+    "Bangers",
+    "LuckiestGuy",
+    "PermanentMarker",
+    "Creepster",
+    "Fantasy",
+    "Antique",
+    "SourceSansBold",
+    "FredokaOne",
+    "DenkOne",
+    "Merriweather",
+    "RobotoMono",
+    "BuilderSans",
+    "Fondamento",
+}
+
+local UI_FONT_TITLE = Enum.Font.SourceSansBold
+local UI_FONT_TEXT  = Enum.Font.SourceSans
+
+local overlayGui = nil
+local overlayRingRef = nil
+local overlayStrokeRef = nil
+local overlayGradientRef = nil
+local customGui = nil
+local mainPanel = nil
+local panelGroup = nil
+local panelScale = nil
+local baseScale = 1
+local panelTween = nil
+local currentRotation = 0
+local rainbowAngle = 0
+local hookedImage = nil
+local clickConnection = nil
+local activeImageRef = nil
+local spinProxy = nil
+local activeDragRelease = nil
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+        if activeDragRelease then
+            activeDragRelease()
+            activeDragRelease = nil
+        end
+    end
+end)
+
+local function buildRainbowSequence()
+    return ColorSequence.new({
+        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 72, 72)),
+        ColorSequenceKeypoint.new(0.17, Color3.fromRGB(255, 184, 56)),
+        ColorSequenceKeypoint.new(0.34, Color3.fromRGB(110, 255, 110)),
+        ColorSequenceKeypoint.new(0.51, Color3.fromRGB(64, 212, 255)),
+        ColorSequenceKeypoint.new(0.68, Color3.fromRGB(132, 112, 255)),
+        ColorSequenceKeypoint.new(0.85, Color3.fromRGB(255, 86, 208)),
+        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 72, 72)),
+    })
+end
 
 local function getRefs()
     local menuGui = PlayerGui:FindFirstChild("MenuGui")
@@ -43,49 +126,309 @@ local function getRefs()
     if not display then return nil end
     local image = display:FindFirstChild("CoinImage")
     local text  = display:FindFirstChild("Coins")
-    return { frame = frame, display = display, image = image, text = text }
+    return { menuGui = menuGui, frame = frame, display = display, image = image, text = text }
 end
 
-local function startRingAnimation()
-    if animStarted then return end
-    animStarted = true
-    task.spawn(function()
-        local rot = 0
-        while true do
-            local r = getRefs()
-            if r and r.frame then
-                local s = r.frame:FindFirstChildOfClass("UIStroke")
-                local g = s and s:FindFirstChildOfClass("UIGradient")
-                if g then
-                    rot = (rot + ROTATE_STEP) % 360
-                    g.Rotation = rot
-                end
-            end
-            task.wait(ROTATE_WAIT)
+local function setPanelVisible(visible)
+    if not mainPanel or not panelGroup then return end
+
+    if panelTween then
+        panelTween:Cancel()
+        panelTween = nil
+    end
+
+    if visible then
+        mainPanel.Visible = true
+        panelGroup.GroupTransparency = 1
+        if panelScale then
+            panelScale.Scale = baseScale * 0.94
         end
+        local tween = TweenService:Create(
+            panelGroup,
+            TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+            { GroupTransparency = 0 }
+        )
+        panelTween = tween
+        if panelScale then
+            TweenService:Create(
+                panelScale,
+                TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out),
+                { Scale = baseScale }
+            ):Play()
+        end
+        tween:Play()
+    else
+        local tween = TweenService:Create(
+            panelGroup,
+            TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+            { GroupTransparency = 1 }
+        )
+        panelTween = tween
+        if panelScale then
+            TweenService:Create(
+                panelScale,
+                TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+                { Scale = baseScale * 0.96 }
+            ):Play()
+        end
+        tween.Completed:Connect(function(state)
+            if state == Enum.PlaybackState.Completed and mainPanel and panelGroup and panelGroup.GroupTransparency >= 0.98 then
+                mainPanel.Visible = false
+            end
+        end)
+        tween:Play()
+    end
+end
+
+local function toggleCustomUI()
+    if not mainPanel then return end
+    setPanelVisible(not mainPanel.Visible)
+end
+
+local function bindAssetClick(image)
+    if not image then return end
+    if hookedImage == image and clickConnection then return end
+
+    if clickConnection then
+        clickConnection:Disconnect()
+        clickConnection = nil
+    end
+    hookedImage = image
+
+    local hitBtn = image:FindFirstChild("AssetUITrigger")
+    if not hitBtn then
+        hitBtn = Instance.new("TextButton")
+        hitBtn.Name = "AssetUITrigger"
+        hitBtn.Size = UDim2.fromScale(1, 1)
+        hitBtn.BackgroundTransparency = 1
+        hitBtn.Text = ""
+        hitBtn.Active = true
+        hitBtn.AutoButtonColor = false
+        hitBtn.ZIndex = (image.ZIndex or 1) + 10
+        hitBtn.Parent = image
+    end
+
+    clickConnection = hitBtn.MouseButton1Click:Connect(function()
+        toggleCustomUI()
     end)
+end
+
+local function ensureSpinProxy()
+    if spinProxy and spinProxy.Parent then
+        return spinProxy
+    end
+
+    local holder = PlayerGui:FindFirstChild("CoinsSpinProxyGui")
+    if not holder then
+        holder = Instance.new("ScreenGui")
+        holder.Name = "CoinsSpinProxyGui"
+        holder.ResetOnSpawn = false
+        holder.IgnoreGuiInset = false
+        holder.DisplayOrder = 2147483645
+        holder.Parent = PlayerGui
+    end
+
+    local lbl = holder:FindFirstChild("SpinIcon")
+    if not lbl then
+        lbl = Instance.new("ImageLabel")
+        lbl.Name = "SpinIcon"
+        lbl.BackgroundTransparency = 1
+        lbl.AnchorPoint = Vector2.new(0.5, 0.5)
+        lbl.ZIndex = 20
+        lbl.Parent = holder
+    end
+
+    spinProxy = lbl
+    return spinProxy
+end
+
+local function syncSpinProxy(image)
+    local proxy = ensureSpinProxy()
+    if not config.rotateEnabled or not image or not image.Visible then
+        proxy.Visible = false
+        return
+    end
+
+    local absPos = image.AbsolutePosition
+    local absSize = image.AbsoluteSize
+    if absSize.X <= 0 or absSize.Y <= 0 then
+        proxy.Visible = false
+        return
+    end
+
+    proxy.Visible = true
+    proxy.Image = "rbxassetid://" .. tostring(config.assetId)
+    proxy.Position = UDim2.fromOffset(absPos.X + absSize.X * 0.5, absPos.Y + absSize.Y * 0.5)
+    proxy.Size = UDim2.fromOffset(absSize.X, absSize.Y)
+    proxy.Rotation = currentRotation
+
+    image.Rotation = currentRotation
+    image.ImageTransparency = 1
+end
+
+local function restoreOriginalImage(image)
+    if image then
+        image.ImageTransparency = 0
+        image.Rotation = 0
+    end
+    if spinProxy then
+        spinProxy.Visible = false
+    end
+end
+
+local function applyStrokeAppearance(stroke)
+    stroke.Thickness = config.strokeThickness
+    stroke.Transparency = 0
+    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+    stroke.LineJoinMode = Enum.LineJoinMode.Round
+
+    local grad = stroke:FindFirstChild("BorderGradient")
+    if not grad then
+        grad = Instance.new("UIGradient")
+        grad.Name = "BorderGradient"
+        grad.Parent = stroke
+    end
+
+    if config.borderMode == "RAINBOW" then
+        stroke.Color = Color3.fromRGB(255, 255, 255)
+        grad.Enabled = true
+        grad.Color = buildRainbowSequence()
+        grad.Transparency = NumberSequence.new(0)
+        grad.Rotation = rainbowAngle
+        overlayGradientRef = grad
+    else
+        stroke.Color = config.strokeColor
+        grad.Enabled = false
+        grad.Transparency = NumberSequence.new(0)
+        grad.Rotation = 0
+        overlayGradientRef = nil
+    end
+end
+
+local function updateTopOverlay(menuGui, frame)
+    if not config.topOverlayBorder then
+        if overlayGui then
+            overlayGui:Destroy()
+            overlayGui = nil
+        end
+        overlayRingRef = nil
+        overlayStrokeRef = nil
+        overlayGradientRef = nil
+        return
+    end
+
+    if not overlayGui or not overlayGui.Parent then
+        overlayGui = Instance.new("ScreenGui")
+        overlayGui.Name = "CoinsTopBorderOverlay"
+        overlayGui.ResetOnSpawn = false
+        overlayGui.IgnoreGuiInset = false
+        overlayGui.DisplayOrder = 2147483647
+        overlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Global
+        overlayGui.Parent = PlayerGui
+    end
+
+    local staleHalo = overlayGui:FindFirstChild("SmoothFadeHalo")
+    if staleHalo then
+        staleHalo:Destroy()
+    end
+
+    if menuGui:IsA("ScreenGui") and overlayGui.DisplayOrder <= menuGui.DisplayOrder then
+        overlayGui.DisplayOrder = menuGui.DisplayOrder + 100
+    end
+
+    local ring = overlayGui:FindFirstChild("TopBorderFrame")
+    if not ring then
+        ring = Instance.new("Frame")
+        ring.Name = "TopBorderFrame"
+        ring.BackgroundTransparency = 1
+        ring.Active = false
+        ring.Selectable = false
+        ring.ZIndex = 999999
+        ring.Parent = overlayGui
+
+        local corner = Instance.new("UICorner")
+        corner.Name = "OverlayCorner"
+        corner.CornerRadius = UDim.new(1, 0)
+        corner.Parent = ring
+
+        local stroke = Instance.new("UIStroke")
+        stroke.Name = "OverlayStroke"
+        stroke.Parent = ring
+    end
+
+    overlayRingRef = ring
+
+    local absPos = frame.AbsolutePosition
+    local absSize = frame.AbsoluteSize
+    ring.Position = UDim2.fromOffset(absPos.X, absPos.Y)
+    ring.Size = UDim2.fromOffset(absSize.X, absSize.Y)
+
+    local corner = ring:FindFirstChild("OverlayCorner")
+    if corner then
+        local frameCorner = frame:FindFirstChildOfClass("UICorner")
+        corner.CornerRadius = frameCorner and frameCorner.CornerRadius or UDim.new(1, 0)
+    end
+
+    local stroke = ring:FindFirstChild("OverlayStroke")
+    if stroke then
+        overlayStrokeRef = stroke
+        applyStrokeAppearance(stroke)
+    end
 end
 
 local function applyAll()
     local r = getRefs()
     if not r then return false end
 
+    if r.menuGui:IsA("ScreenGui") then
+        r.menuGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+    end
+
+    r.frame.ClipsDescendants = false
+    r.frame.BackgroundColor3 = config.frameBgColor
+    r.frame.BackgroundTransparency = config.frameBgTransparency
+    r.frame.ZIndex = 1
+
+    if r.display then
+        r.display.ZIndex = 2
+    end
+
     if r.image then
-        r.image.Image = FIXED_ASSET
+        activeImageRef = r.image
+        r.image.Image = "rbxassetid://" .. tostring(config.assetId)
+        r.image.ZIndex = 3
+        bindAssetClick(r.image)
+
+        if config.rotateEnabled then
+            syncSpinProxy(r.image)
+        else
+            currentRotation = 0
+            restoreOriginalImage(r.image)
+        end
     end
 
     if r.text then
-        r.text.Font = FIXED_FONT
-        r.text.TextColor3 = FIXED_TEXT_COLOR
-        for _, child in ipairs(r.text:GetChildren()) do
-            if child:IsA("UIGradient") then
-                child.Enabled = false
+        r.text.TextColor3 = config.textColor
+        r.text.ZIndex = 4
+        if config.overrideCoins then
+            r.text.Text = tostring(config.customCoinsText)
+        end
+        if not config.keepGameFont and FONT_MAP[config.fontName] then
+            r.text.Font = FONT_MAP[config.fontName]
+        end
+        if config.hideUIGradient then
+            for _, child in ipairs(r.text:GetChildren()) do
+                if child:IsA("UIGradient") then
+                    child.Enabled = false
+                end
             end
         end
     end
 
-    r.frame.BackgroundColor3 = FIXED_FRAME_BG
-    r.frame.BackgroundTransparency = 0
+    if config.useSizeOverride then
+        r.frame.AutomaticSize = Enum.AutomaticSize.None
+        r.frame.Size = UDim2.new(0, config.frameWidth, 0, config.frameHeight)
+    end
 
     if not r.frame:FindFirstChildOfClass("UICorner") then
         local c = Instance.new("UICorner")
@@ -98,38 +441,576 @@ local function applyAll()
         stroke = Instance.new("UIStroke")
         stroke.Parent = r.frame
     end
-    stroke.Color = Color3.fromRGB(255, 255, 255)
-    stroke.Thickness = RING_THICKNESS
-    stroke.Transparency = 0
-    stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-
-    local grad = stroke:FindFirstChildOfClass("UIGradient")
-    if not grad then
-        grad = Instance.new("UIGradient")
-        grad.Parent = stroke
+    applyStrokeAppearance(stroke)
+    if config.topOverlayBorder then
+        stroke.Transparency = 1
     end
 
-    -- 黒い部分がはっきり流れるように調整
-    grad.Color = ColorSequence.new({
-        ColorSequenceKeypoint.new(0.00, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.30, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(0.40, Color3.fromRGB(0, 0, 0)),
-        ColorSequenceKeypoint.new(0.60, Color3.fromRGB(0, 0, 0)),
-        ColorSequenceKeypoint.new(0.70, Color3.fromRGB(255, 255, 255)),
-        ColorSequenceKeypoint.new(1.00, Color3.fromRGB(255, 255, 255)),
-    })
+    for _, child in ipairs(stroke:GetChildren()) do
+        if child:IsA("UIGradient") and child.Name ~= "BorderGradient" then
+            child:Destroy()
+        end
+    end
 
-    startRingAnimation()
+    updateTopOverlay(r.menuGui, r.frame)
     return true
 end
 
--- 起動時：MenuGui が生成されるのを待って自動適用
-task.spawn(function()
-    while not applyAll() do
-        task.wait(0.3)
+local function buildCustomUI()
+    local existing = PlayerGui:FindFirstChild("CoinsCustomControllerGui")
+    if existing then
+        existing:Destroy()
     end
 
-    -- MenuGui が作り直されたら再適用
+    customGui = Instance.new("ScreenGui")
+    customGui.Name = "CoinsCustomControllerGui"
+    customGui.ResetOnSpawn = false
+    customGui.IgnoreGuiInset = true
+    customGui.DisplayOrder = 2147483640
+    customGui.Parent = PlayerGui
+
+    panelGroup = Instance.new("CanvasGroup")
+    panelGroup.Name = "PanelGroup"
+    panelGroup.Size = UDim2.new(0, 310, 0, 420)
+    panelGroup.Position = UDim2.new(0.5, -155, 0.5, -210)
+    panelGroup.BackgroundTransparency = 1
+    panelGroup.GroupTransparency = 1
+    panelGroup.BorderSizePixel = 0
+    panelGroup.Active = true
+    panelGroup.Draggable = true
+    panelGroup.Visible = false
+    panelGroup.Parent = customGui
+    mainPanel = panelGroup
+
+    panelScale = Instance.new("UIScale")
+    panelScale.Scale = 1
+    panelScale.Parent = panelGroup
+
+    local function refreshScale()
+        local vp = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
+        local sx = (vp.X - 32) / 310
+        local sy = (vp.Y - 32) / 420
+        baseScale = math.clamp(math.min(sx, sy, 0.92), 0.65, 0.92)
+        if mainPanel and mainPanel.Visible then
+            panelScale.Scale = baseScale
+        end
+    end
+    refreshScale()
+    if workspace.CurrentCamera then
+        workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshScale)
+    end
+
+    local body = Instance.new("Frame")
+    body.Name = "Body"
+    body.Size = UDim2.fromScale(1, 1)
+    body.BackgroundColor3 = Color3.fromRGB(14, 14, 16)
+    body.BorderSizePixel = 0
+    body.Parent = panelGroup
+
+    Instance.new("UICorner", body).CornerRadius = UDim.new(0, 7)
+    local panelStroke = Instance.new("UIStroke", body)
+    panelStroke.Color = Color3.fromRGB(52, 52, 60)
+    panelStroke.Thickness = 1
+
+    local header = Instance.new("Frame")
+    header.Size = UDim2.new(1, 0, 0, 44)
+    header.BackgroundColor3 = Color3.fromRGB(20, 20, 24)
+    header.BorderSizePixel = 0
+    header.Parent = body
+
+    local titleLbl = Instance.new("TextLabel")
+    titleLbl.Size = UDim2.new(1, -54, 1, 0)
+    titleLbl.Position = UDim2.new(0, 14, 0, 0)
+    titleLbl.BackgroundTransparency = 1
+    titleLbl.Text = "COINS MENU"
+    titleLbl.TextColor3 = Color3.fromRGB(240, 240, 240)
+    titleLbl.Font = UI_FONT_TITLE
+    titleLbl.TextSize = 18
+    titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+    titleLbl.Parent = header
+
+    local closeBtn = Instance.new("TextButton")
+    closeBtn.Size = UDim2.new(0, 38, 0, 38)
+    closeBtn.Position = UDim2.new(1, -44, 0.5, -19)
+    closeBtn.BackgroundTransparency = 1
+    closeBtn.BorderSizePixel = 0
+    closeBtn.Text = "×"
+    closeBtn.TextColor3 = Color3.fromRGB(220, 220, 225)
+    closeBtn.Font = UI_FONT_TITLE
+    closeBtn.TextSize = 26
+    closeBtn.AutoButtonColor = false
+    closeBtn.Parent = header
+    closeBtn.MouseButton1Click:Connect(function()
+        setPanelVisible(false)
+    end)
+
+    local divider = Instance.new("Frame")
+    divider.Size = UDim2.new(1, 0, 0, 1)
+    divider.Position = UDim2.new(0, 0, 1, -1)
+    divider.BackgroundColor3 = Color3.fromRGB(40, 40, 46)
+    divider.BorderSizePixel = 0
+    divider.Parent = header
+
+    local scroll = Instance.new("ScrollingFrame")
+    scroll.Size = UDim2.new(1, -20, 1, -56)
+    scroll.Position = UDim2.new(0, 10, 0, 50)
+    scroll.BackgroundTransparency = 1
+    scroll.BorderSizePixel = 0
+    scroll.ScrollBarThickness = 4
+    scroll.ScrollBarImageColor3 = Color3.fromRGB(96, 96, 108)
+    scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+    scroll.Parent = body
+
+    local layout = Instance.new("UIListLayout", scroll)
+    layout.Padding = UDim.new(0, 8)
+    layout.SortOrder = Enum.SortOrder.LayoutOrder
+
+    local function addInput(labelText, defaultText, onApply)
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 60)
+        row.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+        row.BorderSizePixel = 0
+        row.Parent = scroll
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -16, 0, 20)
+        lbl.Position = UDim2.new(0, 10, 0, 3)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText
+        lbl.TextColor3 = Color3.fromRGB(168, 168, 178)
+        lbl.Font = UI_FONT_TITLE
+        lbl.TextSize = 13
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Parent = row
+
+        local box = Instance.new("TextBox")
+        box.Size = UDim2.new(1, -20, 0, 30)
+        box.Position = UDim2.new(0, 10, 0, 25)
+        box.BackgroundColor3 = Color3.fromRGB(12, 12, 15)
+        box.BorderSizePixel = 0
+        box.Text = tostring(defaultText)
+        box.TextColor3 = Color3.fromRGB(255, 255, 255)
+        box.Font = UI_FONT_TEXT
+        box.TextSize = 16
+        box.ClearTextOnFocus = false
+        box.Parent = row
+        Instance.new("UICorner", box).CornerRadius = UDim.new(0, 4)
+
+        box.FocusLost:Connect(function()
+            onApply(box.Text)
+            applyAll()
+        end)
+    end
+
+    local function addToggle(labelText, initial, onToggle)
+        local btn = Instance.new("TextButton")
+        btn.Size = UDim2.new(1, 0, 0, 42)
+        btn.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+        btn.BorderSizePixel = 0
+        btn.Text = ""
+        btn.AutoButtonColor = false
+        btn.Parent = scroll
+        Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -80, 1, 0)
+        lbl.Position = UDim2.new(0, 12, 0, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText
+        lbl.TextColor3 = Color3.fromRGB(232, 232, 238)
+        lbl.Font = UI_FONT_TITLE
+        lbl.TextSize = 15
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Parent = btn
+
+        local state = initial
+        local status = Instance.new("TextLabel")
+        status.Size = UDim2.new(0, 58, 0, 26)
+        status.Position = UDim2.new(1, -66, 0.5, -13)
+        status.BackgroundColor3 = state and Color3.fromRGB(235, 235, 240) or Color3.fromRGB(40, 40, 46)
+        status.BorderSizePixel = 0
+        status.Text = state and "ON" or "OFF"
+        status.TextColor3 = state and Color3.fromRGB(14, 14, 16) or Color3.fromRGB(155, 155, 165)
+        status.Font = UI_FONT_TITLE
+        status.TextSize = 13
+        status.Parent = btn
+        Instance.new("UICorner", status).CornerRadius = UDim.new(0, 4)
+
+        btn.MouseButton1Click:Connect(function()
+            state = not state
+            status.Text = state and "ON" or "OFF"
+            status.BackgroundColor3 = state and Color3.fromRGB(235, 235, 240) or Color3.fromRGB(40, 40, 46)
+            status.TextColor3 = state and Color3.fromRGB(14, 14, 16) or Color3.fromRGB(155, 155, 165)
+            onToggle(state)
+            applyAll()
+        end)
+    end
+
+    local function addModeSelector(labelText, modes, initialMode, onSelect)
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 72)
+        row.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+        row.BorderSizePixel = 0
+        row.Parent = scroll
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(1, -16, 0, 20)
+        lbl.Position = UDim2.new(0, 10, 0, 3)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText
+        lbl.TextColor3 = Color3.fromRGB(168, 168, 178)
+        lbl.Font = UI_FONT_TITLE
+        lbl.TextSize = 13
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Parent = row
+
+        local bar = Instance.new("Frame")
+        bar.Size = UDim2.new(1, -20, 0, 36)
+        bar.Position = UDim2.new(0, 10, 0, 28)
+        bar.BackgroundTransparency = 1
+        bar.Parent = row
+
+        local grid = Instance.new("UIListLayout", bar)
+        grid.FillDirection = Enum.FillDirection.Horizontal
+        grid.Padding = UDim.new(0, 6)
+        grid.SortOrder = Enum.SortOrder.LayoutOrder
+
+        local buttons = {}
+        local count = #modes
+        for _, m in ipairs(modes) do
+            local b = Instance.new("TextButton")
+            b.Size = UDim2.new(1 / count, -math.floor((6 * (count - 1)) / count), 1, 0)
+            b.BorderSizePixel = 0
+            b.Font = UI_FONT_TITLE
+            b.TextSize = 13
+            b.Text = m.label
+            b.AutoButtonColor = false
+            b.Parent = bar
+            Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+            buttons[m.value] = b
+        end
+
+        local function refreshButtons(activeVal)
+            for val, b in pairs(buttons) do
+                local active = (val == activeVal)
+                b.BackgroundColor3 = active and Color3.fromRGB(235, 235, 240) or Color3.fromRGB(36, 36, 44)
+                b.TextColor3 = active and Color3.fromRGB(14, 14, 16) or Color3.fromRGB(185, 185, 195)
+            end
+        end
+        refreshButtons(initialMode)
+
+        for _, m in ipairs(modes) do
+            buttons[m.value].MouseButton1Click:Connect(function()
+                refreshButtons(m.value)
+                onSelect(m.value)
+                applyAll()
+            end)
+        end
+    end
+
+    local function addFontSelector()
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 48)
+        row.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+        row.BorderSizePixel = 0
+        row.Parent = scroll
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(0.36, 0, 1, 0)
+        lbl.Position = UDim2.new(0, 12, 0, 0)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = "FONT"
+        lbl.TextColor3 = Color3.fromRGB(168, 168, 178)
+        lbl.Font = UI_FONT_TITLE
+        lbl.TextSize = 14
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Parent = row
+
+        local idx = 1
+        for i, name in ipairs(FONT_ORDER) do
+            if name == config.fontName then
+                idx = i
+                break
+            end
+        end
+
+        local prevBtn = Instance.new("TextButton")
+        prevBtn.Size = UDim2.new(0, 34, 0, 32)
+        prevBtn.Position = UDim2.new(1, -172, 0.5, -16)
+        prevBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 44)
+        prevBtn.BorderSizePixel = 0
+        prevBtn.Text = "<"
+        prevBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+        prevBtn.Font = UI_FONT_TITLE
+        prevBtn.TextSize = 17
+        prevBtn.Parent = row
+        Instance.new("UICorner", prevBtn).CornerRadius = UDim.new(0, 4)
+
+        local valBtn = Instance.new("TextButton")
+        valBtn.Size = UDim2.new(0, 96, 0, 32)
+        valBtn.Position = UDim2.new(1, -134, 0.5, -16)
+        valBtn.BackgroundColor3 = Color3.fromRGB(12, 12, 15)
+        valBtn.BorderSizePixel = 0
+        valBtn.Text = FONT_ORDER[idx]
+        valBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+        valBtn.Font = FONT_MAP[FONT_ORDER[idx]] or UI_FONT_TEXT
+        valBtn.TextSize = 13
+        valBtn.Parent = row
+        Instance.new("UICorner", valBtn).CornerRadius = UDim.new(0, 4)
+
+        local nextBtn = Instance.new("TextButton")
+        nextBtn.Size = UDim2.new(0, 34, 0, 32)
+        nextBtn.Position = UDim2.new(1, -38, 0.5, -16)
+        nextBtn.BackgroundColor3 = Color3.fromRGB(36, 36, 44)
+        nextBtn.BorderSizePixel = 0
+        nextBtn.Text = ">"
+        nextBtn.TextColor3 = Color3.fromRGB(240, 240, 245)
+        nextBtn.Font = UI_FONT_TITLE
+        nextBtn.TextSize = 17
+        nextBtn.Parent = row
+        Instance.new("UICorner", nextBtn).CornerRadius = UDim.new(0, 4)
+
+        local function applyFontIndex(newIdx)
+            idx = ((newIdx - 1) % #FONT_ORDER) + 1
+            local name = FONT_ORDER[idx]
+            config.fontName = name
+            config.keepGameFont = false
+            valBtn.Text = name
+            valBtn.Font = FONT_MAP[name] or UI_FONT_TEXT
+            applyAll()
+        end
+
+        prevBtn.MouseButton1Click:Connect(function() applyFontIndex(idx - 1) end)
+        nextBtn.MouseButton1Click:Connect(function() applyFontIndex(idx + 1) end)
+        valBtn.MouseButton1Click:Connect(function() applyFontIndex(idx + 1) end)
+    end
+
+    local function formatVal(v, step)
+        if step >= 1 then
+            return tostring(math.floor(v + 0.5))
+        end
+        return string.format("%.1f", v)
+    end
+
+    local function addSlider(labelText, unit, minVal, maxVal, initial, step, onChange)
+        local row = Instance.new("Frame")
+        row.Size = UDim2.new(1, 0, 0, 58)
+        row.BackgroundColor3 = Color3.fromRGB(22, 22, 26)
+        row.BorderSizePixel = 0
+        row.Parent = scroll
+        Instance.new("UICorner", row).CornerRadius = UDim.new(0, 5)
+
+        local lbl = Instance.new("TextLabel")
+        lbl.Size = UDim2.new(0.62, 0, 0, 22)
+        lbl.Position = UDim2.new(0, 12, 0, 3)
+        lbl.BackgroundTransparency = 1
+        lbl.Text = labelText
+        lbl.TextColor3 = Color3.fromRGB(225, 225, 230)
+        lbl.Font = UI_FONT_TITLE
+        lbl.TextSize = 14
+        lbl.TextXAlignment = Enum.TextXAlignment.Left
+        lbl.Parent = row
+
+        local valLbl = Instance.new("TextLabel")
+        valLbl.Size = UDim2.new(0.35, 0, 0, 22)
+        valLbl.Position = UDim2.new(0.62, 0, 0, 3)
+        valLbl.BackgroundTransparency = 1
+        valLbl.Text = formatVal(initial, step) .. unit
+        valLbl.TextColor3 = Color3.fromRGB(255, 255, 255)
+        valLbl.Font = UI_FONT_TITLE
+        valLbl.TextSize = 14
+        valLbl.TextXAlignment = Enum.TextXAlignment.Right
+        valLbl.Parent = row
+
+        local hitArea = Instance.new("TextButton")
+        hitArea.Size = UDim2.new(1, -24, 0, 28)
+        hitArea.Position = UDim2.new(0, 12, 0, 26)
+        hitArea.BackgroundTransparency = 1
+        hitArea.Text = ""
+        hitArea.AutoButtonColor = false
+        hitArea.Parent = row
+
+        local track = Instance.new("Frame")
+        track.Size = UDim2.new(1, 0, 0, 7)
+        track.Position = UDim2.new(0, 0, 0.5, -3)
+        track.BackgroundColor3 = Color3.fromRGB(50, 50, 58)
+        track.BorderSizePixel = 0
+        track.Parent = hitArea
+        Instance.new("UICorner", track).CornerRadius = UDim.new(1, 0)
+
+        local initRatio = math.clamp((initial - minVal) / (maxVal - minVal), 0, 1)
+        local fill = Instance.new("Frame")
+        fill.Size = UDim2.new(initRatio, 0, 1, 0)
+        fill.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        fill.BorderSizePixel = 0
+        fill.Parent = track
+        Instance.new("UICorner", fill).CornerRadius = UDim.new(1, 0)
+
+        local thumb = Instance.new("Frame")
+        thumb.Size = UDim2.new(0, 18, 0, 18)
+        thumb.AnchorPoint = Vector2.new(0.5, 0.5)
+        thumb.Position = UDim2.new(initRatio, 0, 0.5, 0)
+        thumb.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+        thumb.BorderSizePixel = 0
+        thumb.Parent = hitArea
+        Instance.new("UICorner", thumb).CornerRadius = UDim.new(1, 0)
+
+        local dragging = false
+        local lastApplied = initial
+        local prevScroll = scroll.ScrollingEnabled
+
+        local function setVisualRatio(rRatio, displayVal)
+            local clamped = math.clamp(rRatio, 0, 1)
+            fill.Size = UDim2.new(clamped, 0, 1, 0)
+            thumb.Position = UDim2.new(clamped, 0, 0.5, 0)
+            valLbl.Text = formatVal(displayVal, step) .. unit
+        end
+
+        local function updateAtX(x)
+            local width = math.max(track.AbsoluteSize.X, 1)
+            local rawRatio = math.clamp((x - track.AbsolutePosition.X) / width, 0, 1)
+            local rawVal = minVal + (maxVal - minVal) * rawRatio
+            local snapped = math.floor((rawVal / step) + 0.5) * step
+            snapped = math.clamp(snapped, minVal, maxVal)
+            setVisualRatio(rawRatio, snapped)
+            if snapped ~= lastApplied then
+                lastApplied = snapped
+                onChange(snapped)
+                if overlayStrokeRef then
+                    applyStrokeAppearance(overlayStrokeRef)
+                end
+            end
+        end
+
+        local function stopDrag()
+            if not dragging then return end
+            dragging = false
+            scroll.ScrollingEnabled = prevScroll
+            local finalRatio = (lastApplied - minVal) / (maxVal - minVal)
+            setVisualRatio(finalRatio, lastApplied)
+            applyAll()
+        end
+
+        hitArea.InputBegan:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                dragging = true
+                prevScroll = scroll.ScrollingEnabled
+                scroll.ScrollingEnabled = false
+                activeDragRelease = stopDrag
+                updateAtX(input.Position.X)
+            end
+        end)
+
+        UserInputService.InputChanged:Connect(function(input)
+            if dragging and (input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement) then
+                updateAtX(input.Position.X)
+            end
+        end)
+
+        hitArea.InputEnded:Connect(function(input)
+            if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+                stopDrag()
+            end
+        end)
+    end
+
+    addInput("ASSET ID", config.assetId, function(txt)
+        local cleaned = string.match(txt or "", "%d+")
+        if cleaned then
+            config.assetId = cleaned
+        end
+    end)
+
+    addToggle("OVERRIDE COINS", config.overrideCoins, function(v)
+        config.overrideCoins = v
+    end)
+
+    addInput("COINS TEXT", config.customCoinsText, function(txt)
+        config.customCoinsText = tostring(txt or "")
+        config.overrideCoins = true
+    end)
+
+    addToggle("KEEP GAME FONT", config.keepGameFont, function(v)
+        config.keepGameFont = v
+    end)
+
+    addFontSelector()
+
+    addModeSelector("BORDER STYLE", {
+        { label = "SOLID", value = "SOLID" },
+        { label = "RAINBOW", value = "RAINBOW" },
+    }, config.borderMode, function(v)
+        config.borderMode = v
+    end)
+
+    addSlider("RAINBOW SPEED", "/s", 0, 180, config.rainbowSpeed, 2, function(v)
+        config.rainbowSpeed = v
+    end)
+
+    addSlider("BORDER WIDTH", "px", 0, 10, config.strokeThickness, 0.5, function(v)
+        config.strokeThickness = v
+    end)
+
+    addToggle("SPIN ASSET", config.rotateEnabled, function(v)
+        config.rotateEnabled = v
+    end)
+
+    addSlider("SPIN SPEED", "/s", -360, 360, config.rotateSpeed, 5, function(v)
+        config.rotateSpeed = v
+    end)
+end
+
+buildCustomUI()
+
+RunService.RenderStepped:Connect(function(dt)
+    if config.borderMode == "RAINBOW" then
+        rainbowAngle = (rainbowAngle + config.rainbowSpeed * dt) % 360
+        if overlayGradientRef and overlayGradientRef.Parent then
+            overlayGradientRef.Rotation = rainbowAngle
+        end
+        local r = getRefs()
+        if r and r.frame then
+            local stroke = r.frame:FindFirstChildOfClass("UIStroke")
+            local grad = stroke and stroke:FindFirstChild("BorderGradient")
+            if grad then
+                grad.Rotation = rainbowAngle
+            end
+        end
+    end
+
+    local r = getRefs()
+    local img = (r and r.image) or activeImageRef
+    if not img or not img.Parent then
+        if spinProxy then
+            spinProxy.Visible = false
+        end
+        return
+    end
+
+    activeImageRef = img
+    bindAssetClick(img)
+
+    if config.rotateEnabled then
+        currentRotation = (currentRotation + config.rotateSpeed * dt) % 360
+        if currentRotation < 0 then
+            currentRotation = currentRotation + 360
+        end
+        syncSpinProxy(img)
+    else
+        restoreOriginalImage(img)
+    end
+end)
+
+task.spawn(function()
+    while not getRefs() do
+        task.wait(0.3)
+    end
+    applyAll()
+
     local function watchMenuGui()
         local menuGui = PlayerGui:FindFirstChild("MenuGui")
         if not menuGui then
@@ -139,8 +1020,11 @@ task.spawn(function()
         menuGui.AncestryChanged:Connect(function()
             if not menuGui:IsDescendantOf(PlayerGui) then
                 task.spawn(function()
-                    while not applyAll() do
+                    while not getRefs() do
                         task.wait(0.3)
+                    end
+                    if config.autoApply then
+                        applyAll()
                     end
                     watchMenuGui()
                 end)
@@ -150,10 +1034,11 @@ task.spawn(function()
     watchMenuGui()
 end)
 
--- メンテナンスループ（AutomaticSize 変化や再設定に追従）
 task.spawn(function()
     while true do
-        task.wait(0.5)
-        applyAll()
+        task.wait(0.25)
+        if config.autoApply then
+            applyAll()
+        end
     end
 end)
