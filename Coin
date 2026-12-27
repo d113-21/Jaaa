@@ -7,12 +7,12 @@ local LocalPlayer = Players.LocalPlayer
 local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 local config = {
-    assetId             = "132427759039744",
+    assetId             = "121416646411895",
     textColor           = Color3.fromRGB(255, 255, 255),
     frameBgColor        = Color3.fromRGB(0, 0, 0),
     frameBgTransparency = 0,
     strokeColor         = Color3.fromRGB(255, 255, 255),
-    strokeThickness     = 2,
+    strokeThickness     = 1.5,
     useSizeOverride     = false,
     frameWidth          = 180,
     frameHeight         = 44,
