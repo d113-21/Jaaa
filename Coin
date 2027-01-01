@@ -21,12 +21,13 @@ local config = {
     autoApply           = true,
     hideUIGradient      = true,
     topOverlayBorder    = true,
-    borderMode          = "SOLID", -- "SOLID", "RAINBOW"
+    borderMode          = "SOLID",
     rainbowSpeed        = 48,
     overrideCoins       = false,
     customCoinsText     = "999,999",
     rotateEnabled       = true,
     rotateSpeed         = 140,
+    assetSizeScale      = 1,
 }
 
 local FONT_MAP = {
@@ -52,25 +53,10 @@ local FONT_MAP = {
 }
 
 local FONT_ORDER = {
-    "GothamBold",
-    "GothamBlack",
-    "Arcade",
-    "SciFi",
-    "Code",
-    "Cartoon",
-    "Bangers",
-    "LuckiestGuy",
-    "PermanentMarker",
-    "Creepster",
-    "Fantasy",
-    "Antique",
-    "SourceSansBold",
-    "FredokaOne",
-    "DenkOne",
-    "Merriweather",
-    "RobotoMono",
-    "BuilderSans",
-    "Fondamento",
+    "GothamBold", "GothamBlack", "Arcade", "SciFi", "Code", "Cartoon",
+    "Bangers", "LuckiestGuy", "PermanentMarker", "Creepster", "Fantasy",
+    "Antique", "SourceSansBold", "FredokaOne", "DenkOne", "Merriweather",
+    "RobotoMono", "BuilderSans", "Fondamento",
 }
 
 local UI_FONT_TITLE = Enum.Font.SourceSansBold
@@ -242,9 +228,10 @@ local function ensureSpinProxy()
     return spinProxy
 end
 
+-- 元画像は透明のまま、上にアセットを重ねて表示する
 local function syncSpinProxy(image)
     local proxy = ensureSpinProxy()
-    if not config.rotateEnabled or not image or not image.Visible then
+    if not image or not image.Visible then
         proxy.Visible = false
         return
     end
@@ -256,24 +243,20 @@ local function syncSpinProxy(image)
         return
     end
 
+    local scale = config.assetSizeScale or 1
+
     proxy.Visible = true
     proxy.Image = "rbxassetid://" .. tostring(config.assetId)
-    proxy.Position = UDim2.fromOffset(absPos.X + absSize.X * 0.5, absPos.Y + absSize.Y * 0.5)
-    proxy.Size = UDim2.fromOffset(absSize.X, absSize.Y)
+    proxy.Position = UDim2.fromOffset(
+        absPos.X + absSize.X * 0.5,
+        absPos.Y + absSize.Y * 0.5
+    )
+    proxy.Size = UDim2.fromOffset(absSize.X * scale, absSize.Y * scale)
     proxy.Rotation = currentRotation
 
-    image.Rotation = currentRotation
+    -- 元画像は透明化（差し替えはしない）
     image.ImageTransparency = 1
-end
-
-local function restoreOriginalImage(image)
-    if image then
-        image.ImageTransparency = 0
-        image.Rotation = 0
-    end
-    if spinProxy then
-        spinProxy.Visible = false
-    end
+    image.Rotation = 0
 end
 
 local function applyStrokeAppearance(stroke)
@@ -395,16 +378,14 @@ local function applyAll()
 
     if r.image then
         activeImageRef = r.image
-        r.image.Image = "rbxassetid://" .. tostring(config.assetId)
+        -- 元画像のImageは差し替えない（そのまま残して透明化）
         r.image.ZIndex = 3
         bindAssetClick(r.image)
 
-        if config.rotateEnabled then
-            syncSpinProxy(r.image)
-        else
+        if not config.rotateEnabled then
             currentRotation = 0
-            restoreOriginalImage(r.image)
         end
+        syncSpinProxy(r.image)
     end
 
     if r.text then
@@ -925,6 +906,16 @@ local function buildCustomUI()
         end
     end)
 
+    -- 追加：アセットサイズスライダー
+    addSlider("ASSET SIZE", "x", 0.5, 2.5, config.assetSizeScale, 0.1, function(v)
+        config.assetSizeScale = v
+        local r = getRefs()
+        local img = (r and r.image) or activeImageRef
+        if img then
+            syncSpinProxy(img)
+        end
+    end)
+
     addToggle("OVERRIDE COINS", config.overrideCoins, function(v)
         config.overrideCoins = v
     end)
@@ -999,10 +990,10 @@ RunService.RenderStepped:Connect(function(dt)
         if currentRotation < 0 then
             currentRotation = currentRotation + 360
         end
-        syncSpinProxy(img)
-    else
-        restoreOriginalImage(img)
     end
+
+    -- 回転OFFでも元画像は透明のまま上にアセットを表示
+    syncSpinProxy(img)
 end)
 
 task.spawn(function()
